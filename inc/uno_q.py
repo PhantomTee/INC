@@ -27,6 +27,7 @@ class UnoQAlertSink:
         except Exception:
             self._bridge = None
         self._last_code: int | None = None
+        self._last_sent_at: float | None = None
 
     @property
     def on_board(self) -> bool:
@@ -40,7 +41,23 @@ class UnoQAlertSink:
                 pass
 
     def send(self, assessment: Assessment) -> None:
+        # Called for every assessment (state sink). Forward on a level
+        # change, and at least every 3 seconds otherwise: each
+        # inc_alert also refreshes the sketch watchdog, so a steady
+        # ALERT must keep arriving or the MCU raises its fault pattern
+        # 10 seconds after the first alert. Throttling keeps the
+        # Bridge traffic at one small message per change or 3 s,
+        # not one per camera frame.
         code = LEVEL_CODES[assessment.level]
+        due = (
+            code != self._last_code
+            or self._last_sent_at is None
+            or assessment.timestamp < self._last_sent_at
+            or assessment.timestamp - self._last_sent_at >= 3.0
+        )
+        if not due:
+            return
+        self._last_sent_at = assessment.timestamp
         if self._bridge is None:
             if code != self._last_code:
                 print(f"[UNO Q sink, off-board] level={assessment.level.value} "

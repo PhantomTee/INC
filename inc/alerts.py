@@ -91,7 +91,14 @@ class GpioBuzzerSink:
 
 @dataclass
 class AlertManager:
+    # Alert sinks hear only DROWSY / CRITICAL / UNKNOWN, subject to
+    # cooldowns: they announce events. State sinks hear every
+    # assessment: they mirror the current level, so hardware outputs
+    # (the UNO Q buzzer/LED/motor) also learn about CALIBRATING and
+    # about recovery back to ALERT, instead of staying stuck on the
+    # last alarm pattern.
     sinks: list[AlertSink] = field(default_factory=lambda: [ConsoleSink()])
+    state_sinks: list[AlertSink] = field(default_factory=list)
     cooldown_s: dict[Level, float] = field(default_factory=lambda: {
         Level.DROWSY: 20.0, Level.CRITICAL: 5.0, Level.UNKNOWN: 30.0,
     })
@@ -99,7 +106,9 @@ class AlertManager:
     _last_level: Level = Level.CALIBRATING
 
     def handle(self, a: Assessment) -> bool:
-        """Send if this assessment deserves an alert. Returns sent?"""
+        """Mirror state, then send if this assessment deserves an alert."""
+        for sink in self.state_sinks:
+            sink.send(a)
         if a.level not in self.cooldown_s:
             self._last_level = a.level
             return False

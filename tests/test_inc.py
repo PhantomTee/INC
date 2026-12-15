@@ -130,6 +130,34 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(sent.count(Level.CRITICAL), 2)  # t=0 and after 5s cooldown
 
 
+    def test_state_sinks_see_recovery_alert_sinks_do_not(self):
+        # Hardware state sinks must hear ALERT after an alarm, or the
+        # UNO Q sketch stays stuck on the alarm pattern. Alert sinks
+        # stay cooldown-gated and never hear ALERT.
+        alert_levels, state_levels = [], []
+
+        class AlertSink:
+            def send(self, a):
+                alert_levels.append(a.level)
+
+        class StateSink:
+            def send(self, a):
+                state_levels.append(a.level)
+
+        engine, t = calibrated_engine()
+        manager = AlertManager(sinks=[AlertSink()], state_sinks=[StateSink()])
+        for seconds, ear in ((2, 0.31), (4, 0.04), (12, 0.31)):
+            for i in range(int(seconds * FPS)):
+                a = engine.update(
+                    FrameSignals(timestamp=t + i / FPS, ear=ear))
+                manager.handle(a)
+            t += seconds
+        self.assertIn(Level.CRITICAL, alert_levels)
+        self.assertNotIn(Level.ALERT, alert_levels)
+        self.assertIn(Level.CRITICAL, state_levels)
+        self.assertEqual(state_levels[-1], Level.ALERT)
+
+
 class ReceiverTests(unittest.TestCase):
     def test_signal_json_roundtrip(self):
         from inc.receiver import signals_from_json, signals_to_json
@@ -154,6 +182,33 @@ class ReceiverTests(unittest.TestCase):
         self.assertFalse(sink.on_board)  # test machine is not a UNO Q
         sink.heartbeat()  # must not raise
         self.assertEqual(LEVEL_CODES[Level.CRITICAL], 3)
+
+    def test_uno_q_sink_forwards_changes_and_watchdog_refresh(self):
+        # Every assessment arrives; the Bridge should get one message
+        # per level change plus a refresh at least every 3 s, so the
+        # sketch watchdog (10 s) never faults during steady ALERT.
+        from dataclasses import replace
+
+        from inc.uno_q import UnoQAlertSink
+
+        sent = []
+
+        class FakeBridge:
+            @staticmethod
+            def notify(name, code, risk):
+                sent.append((name, code))
+
+        engine, t = calibrated_engine()
+        base = engine.update(FrameSignals(timestamp=t, ear=0.31))
+        sink = UnoQAlertSink()
+        sink._bridge = FakeBridge
+        for offset in (0.0, 0.1, 1.0, 3.0, 3.1, 6.5):
+            sink.send(replace(base, timestamp=t + offset))
+        # t, t+3, t+6.5 refresh; the in-between frames are throttled.
+        self.assertEqual(sent, [("inc_alert", 1)] * 3)
+        sink.send(replace(base, timestamp=t + 6.6, level=Level.CRITICAL))
+        sink.send(replace(base, timestamp=t + 6.7, level=Level.ALERT))
+        self.assertEqual(sent[-2:], [("inc_alert", 3), ("inc_alert", 1)])
 
 
 if __name__ == "__main__":

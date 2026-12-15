@@ -163,11 +163,15 @@ def main(argv: list[str] | None = None) -> int:
         sinks.append(WebhookSink(args.webhook))
     if args.buzzer_pin is not None:
         sinks.append(GpioBuzzerSink(args.buzzer_pin))
+    state_sinks = []
     if args.uno_q:
         from .uno_q import UnoQAlertSink
 
-        sinks.append(UnoQAlertSink())
-    alerts = AlertManager(sinks=sinks)
+        # State sink, not alert sink: the sketch must hear CALIBRATING
+        # and recovery to ALERT too, and steady levels refresh its
+        # watchdog. Alert cooldowns would leave it stuck alarming.
+        state_sinks.append(UnoQAlertSink())
+    alerts = AlertManager(sinks=sinks, state_sinks=state_sinks)
 
     if args.demo:
         return run_demo()

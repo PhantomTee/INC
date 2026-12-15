@@ -32,8 +32,13 @@ from inc.uno_q import UnoQAlertSink  # noqa: E402
 def main() -> None:
     engine = DrowsinessEngine()
     uno_q = UnoQAlertSink()
-    alerts = AlertManager(sinks=[ConsoleSink(), uno_q,
-                                 JsonlEventSink("inc-events.jsonl")])
+    # uno_q is a state sink: the sketch must hear CALIBRATING and
+    # recovery to ALERT too, not only cooldown-gated alarms, or its
+    # buzzer/LED/motor stay stuck on the last alarm pattern.
+    alerts = AlertManager(
+        sinks=[ConsoleSink(), JsonlEventSink("inc-events.jsonl")],
+        state_sinks=[uno_q],
+    )
     lock = threading.Lock()
 
     def on_signals(signals) -> None:
