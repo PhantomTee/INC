@@ -108,6 +108,27 @@ class DrowsinessEngine:
         closed = sum(1 for _, c in self._closed_samples if c)
         return closed / len(self._closed_samples)
 
+    def signal_lost(self, timestamp: float) -> Assessment:
+        """Assessment for 'no input at all', emitted by the watchdog.
+
+        Distinct from an unreliable frame: the camera stream itself
+        has stopped (sender asleep, off WiFi, crashed), so there is
+        nothing to judge. UNKNOWN, never a frozen last level.
+        """
+        self._level = Level.UNKNOWN
+        if self._unreliable_since is None:
+            self._unreliable_since = timestamp
+        return Assessment(
+            timestamp=timestamp, level=Level.UNKNOWN, risk=self._risk,
+            reliable=False, reasons=("signal_lost:no_input",),
+            perclos=self._perclos(timestamp), closure_seconds=0.0,
+            blink_rate_per_min=float(len(self._blink_starts)),
+            yawns_last_5min=len(self._yawns), nods_last_5min=len(self._nods),
+            calibration_progress=self.calibration.progress,
+            reliability=Reliability(score=0.0, usable=False,
+                                    problems=("no_input",)),
+        )
+
     # -- main entry --------------------------------------------------
     def update(self, s: FrameSignals) -> Assessment:
         cfg = self.config

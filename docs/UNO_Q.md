@@ -79,6 +79,13 @@ on the board. Laptop, phone and board must be on the same WiFi.
    direct from the pin). MCU headers are 3.3 V logic.
 5. Run the app, then start the laptop or phone camera as above.
 
+If the camera stream stops (laptop asleep, phone off the WiFi,
+sender crashed), the Python input watchdog raises UNKNOWN after
+3 seconds of silence instead of freezing on the last level, so a
+dead camera never looks like a safe driver. No camera connected at
+all faults after a 15-second startup grace. Reconnecting the camera
+clears the fault on its own.
+
 Alert patterns from the sketch: drowsy = two beeps + vibration pulses
 per second; critical = continuous buzzer + vibration; unknown/camera
 fault = slow single beep with blinking LED; calibrating = LED pulse,

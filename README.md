@@ -6,9 +6,10 @@ No cloud, no frames stored, no biometric identification.
 INC fuses eye closure, PERCLOS, blink behaviour, yawns, head nods and
 gaze-off-road into one risk score with tiered alerts. It calibrates to
 the individual driver instead of using a fixed eye threshold, and it
-knows when it cannot see: a covered camera or a dark cabin produces a
-distinct `UNKNOWN` fault state, never a false drowsiness alarm and
-never silent confidence.
+knows when it cannot see: a covered camera, a dark cabin or a
+camera stream that stops altogether produces a distinct `UNKNOWN`
+fault state, never a false drowsiness alarm and never silent
+confidence.
 
 The core engine is pure Python standard library, so it runs on a
 Raspberry Pi 4/5, a Jetson Nano/Orin, or a laptop. Camera support

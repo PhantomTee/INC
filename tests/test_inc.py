@@ -211,5 +211,59 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(sent[-2:], [("inc_alert", 3), ("inc_alert", 1)])
 
 
+class WatchdogTests(unittest.TestCase):
+    def _watchdog(self, clock):
+        from inc.watchdog import InputWatchdog
+
+        state_levels = []
+
+        class StateSink:
+            def send(self, a):
+                state_levels.append(a)
+
+        engine, t = calibrated_engine()
+        manager = AlertManager(sinks=[], state_sinks=[StateSink()])
+        watchdog = InputWatchdog(engine, manager, clock=lambda: clock[0])
+        return watchdog, state_levels, t
+
+    def test_stopped_stream_goes_unknown_not_frozen_alert(self):
+        # Laptop sleeps / phone leaves WiFi: no more signals. The last
+        # level was ALERT, so without the watchdog a dead camera would
+        # look like a safe driver forever.
+        clock = [100.0]
+        watchdog, seen, t = self._watchdog(clock)
+        watchdog.handle(FrameSignals(timestamp=t, ear=0.31))
+        self.assertEqual(seen[-1].level, Level.ALERT)
+        self.assertFalse(watchdog.check(now=102.9))
+        self.assertTrue(watchdog.check(now=103.0))
+        self.assertEqual(seen[-1].level, Level.UNKNOWN)
+        self.assertIn("signal_lost:no_input", seen[-1].reasons)
+        # Refresh is throttled to every 3 s, then repeats so hardware
+        # state sinks keep hearing the fault.
+        self.assertFalse(watchdog.check(now=105.0))
+        self.assertTrue(watchdog.check(now=106.0))
+        self.assertEqual(seen[-1].level, Level.UNKNOWN)
+
+    def test_stream_recovery_clears_unknown(self):
+        clock = [100.0]
+        watchdog, seen, t = self._watchdog(clock)
+        watchdog.handle(FrameSignals(timestamp=t, ear=0.31))
+        self.assertTrue(watchdog.check(now=104.0))
+        self.assertEqual(seen[-1].level, Level.UNKNOWN)
+        clock[0] = 104.0
+        for i in range(int(3 * FPS)):
+            watchdog.handle(
+                FrameSignals(timestamp=t + 4 + i / FPS, ear=0.31))
+        self.assertEqual(seen[-1].level, Level.ALERT)
+        self.assertFalse(watchdog.check(now=106.0))
+
+    def test_no_camera_ever_connected_faults_after_startup_grace(self):
+        clock = [0.0]
+        watchdog, seen, _ = self._watchdog(clock)
+        self.assertFalse(watchdog.check(now=14.9))
+        self.assertTrue(watchdog.check(now=15.0))
+        self.assertEqual(seen[-1].level, Level.UNKNOWN)
+
+
 if __name__ == "__main__":
     unittest.main()
