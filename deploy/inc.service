@@ -1,0 +1,13 @@
+[Unit]
+Description=INC edge driver-drowsiness detection
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/inc
+ExecStart=/usr/bin/python3 -m inc --source 0 --profile raspberry-pi --buzzer-pin 17 --log /var/log/inc-events.jsonl
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

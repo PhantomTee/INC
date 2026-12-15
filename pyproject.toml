@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inc"
+version = "0.1.0"
+description = "Edge driver-drowsiness detection: adaptive calibration, reliability gating, multi-signal fusion. Pure-stdlib core for Raspberry Pi and Jetson."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Thalhat Shuaib" }]
+dependencies = []
+
+[project.optional-dependencies]
+edge = ["mediapipe", "opencv-python", "gpiozero"]
+
+[project.scripts]
+inc = "inc.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["inc*"]

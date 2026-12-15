@@ -1,0 +1,4 @@
+# Core INC has zero dependencies. These are only for live camera input.
+mediapipe
+opencv-python
+gpiozero
